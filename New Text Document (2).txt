@@ -1,13 +1,34 @@
-Get-NetAdapter | Format-Table Name,Status,MacAddress,LinkSpeed -AutoSize
-Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like "10.*" } | Format-Table InterfaceAlias,IPAddress,PrefixLength -AutoSize
-Get-NetLbfoTeam -ErrorAction SilentlyContinue
+Set-NetLbfoTeamMember -Name "Ethernet 2" -AdministrativeMode Active -Confirm:$false
+Set-NetLbfoTeamMember -Name "Ethernet" -AdministrativeMode Standby -Confirm:$false
+ping -n 2 10.10.30.1
 
 
 
 
+@'
+$gw = "10.10.30.1"
+$fail = 0
+while ($true) {
+    if (Test-Connection -ComputerName $gw -Count 1 -Quiet -ErrorAction SilentlyContinue) {
+        $fail = 0
+    } else {
+        $fail++
+        if ($fail -ge 2) {
+            $members = Get-NetLbfoTeamMember -Team "TEAM-DC-PROD"
+            $active = ($members | Where-Object { $_.AdministrativeMode -eq "Active" } | Select-Object -First 1).Name
+            $next = if ($active -eq "Ethernet") { "Ethernet 2" } else { "Ethernet" }
+            Set-NetLbfoTeamMember -Name $next -AdministrativeMode Active -Confirm:$false
+            Set-NetLbfoTeamMember -Name $active -AdministrativeMode Standby -Confirm:$false
+            $fail = 0
+            Start-Sleep -Seconds 3
+        }
+    }
+    Start-Sleep -Seconds 2
+}
+'@ | Out-File -FilePath "C:\AD_Failover_Watchdog.ps1" -Encoding ascii
 
-$nics = (Get-NetAdapter -Physical | Sort-Object Name).Name
-New-NetLbfoTeam -Name "AD-Team0" -TeamMembers $nics[0],$nics[1] -TeamingMode SwitchIndependent -LoadBalancingAlgorithm TransportPorts -Confirm:$false
-Start-Sleep -Seconds 5
-New-NetIPAddress -InterfaceAlias "AD-Team0" -IPAddress 10.10.30.10 -PrefixLength 24 -DefaultGateway 10.10.30.1
-Set-DnsClientServerAddress -InterfaceAlias "AD-Team0" -ServerAddresses "127.0.0.1"
+$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\AD_Failover_Watchdog.ps1"
+$trigger = New-ScheduledTaskTrigger -AtStartup
+Register-ScheduledTask -TaskName "SmartHospital_AD_Failover" -Action $action -Trigger $trigger -User "SYSTEM" -RunLevel Highest -Force
+Start-ScheduledTask -TaskName "SmartHospital_AD_Failover"
+Get-ScheduledTask -TaskName "SmartHospital_AD_Failover" | Select-Object TaskName,State
