@@ -1,28 +1,3 @@
-@'
-$gw = "10.10.30.1"
-$fail = 0
-while ($true) {
-    if (Test-Connection -ComputerName $gw -Count 1 -Quiet -ErrorAction SilentlyContinue) {
-        $fail = 0
-    } else {
-        $fail++
-        Remove-NetNeighbor -IPAddress $gw -Confirm:$false -ErrorAction SilentlyContinue
-        if ($fail -ge 2) {
-            $members = Get-NetLbfoTeamMember -Team "TEAM-DC-PROD"
-            $active = ($members | Where-Object { $_.AdministrativeMode -eq "Active" } | Select-Object -First 1).Name
-            $next = if ($active -eq "Ethernet") { "Ethernet 2" } else { "Ethernet" }
-            Set-NetLbfoTeamMember -Name $next -AdministrativeMode Active -Confirm:$false
-            Set-NetLbfoTeamMember -Name $active -AdministrativeMode Standby -Confirm:$false
-            Remove-NetNeighbor -IPAddress $gw -Confirm:$false -ErrorAction SilentlyContinue
-            $fail = 0
-            Start-Sleep -Seconds 2
-        }
-    }
-    Start-Sleep -Seconds 2
-}
-'@ | Out-File -FilePath "C:\AD_Failover_Watchdog.ps1" -Encoding ascii
-
-Stop-ScheduledTask -TaskName "SmartHospital_AD_Failover" -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 1
-Start-ScheduledTask -TaskName "SmartHospital_AD_Failover"
 Get-ScheduledTask -TaskName "SmartHospital_AD_Failover" | Select-Object TaskName,State
+Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like "10.*" } | Format-Table InterfaceAlias,IPAddress,PrefixLength -AutoSize
+Test-NetConnection github.com -Port 443 | Select-Object ComputerName,TcpTestSucceeded
