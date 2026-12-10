@@ -1,0 +1,13 @@
+Get-NetAdapter | Format-Table Name,Status,MacAddress,LinkSpeed -AutoSize
+Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like "10.*" } | Format-Table InterfaceAlias,IPAddress,PrefixLength -AutoSize
+Get-NetLbfoTeam -ErrorAction SilentlyContinue
+
+
+
+
+
+$nics = (Get-NetAdapter -Physical | Sort-Object Name).Name
+New-NetLbfoTeam -Name "AD-Team0" -TeamMembers $nics[0],$nics[1] -TeamingMode SwitchIndependent -LoadBalancingAlgorithm TransportPorts -Confirm:$false
+Start-Sleep -Seconds 5
+New-NetIPAddress -InterfaceAlias "AD-Team0" -IPAddress 10.10.30.10 -PrefixLength 24 -DefaultGateway 10.10.30.1
+Set-DnsClientServerAddress -InterfaceAlias "AD-Team0" -ServerAddresses "127.0.0.1"
