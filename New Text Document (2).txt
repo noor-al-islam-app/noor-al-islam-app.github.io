@@ -1,10 +1,3 @@
-Set-NetLbfoTeamMember -Name "Ethernet 2" -AdministrativeMode Active -Confirm:$false
-Set-NetLbfoTeamMember -Name "Ethernet" -AdministrativeMode Standby -Confirm:$false
-ping -n 2 10.10.30.1
-
-
-
-
 @'
 $gw = "10.10.30.1"
 $fail = 0
@@ -13,22 +6,23 @@ while ($true) {
         $fail = 0
     } else {
         $fail++
+        Remove-NetNeighbor -IPAddress $gw -Confirm:$false -ErrorAction SilentlyContinue
         if ($fail -ge 2) {
             $members = Get-NetLbfoTeamMember -Team "TEAM-DC-PROD"
             $active = ($members | Where-Object { $_.AdministrativeMode -eq "Active" } | Select-Object -First 1).Name
             $next = if ($active -eq "Ethernet") { "Ethernet 2" } else { "Ethernet" }
             Set-NetLbfoTeamMember -Name $next -AdministrativeMode Active -Confirm:$false
             Set-NetLbfoTeamMember -Name $active -AdministrativeMode Standby -Confirm:$false
+            Remove-NetNeighbor -IPAddress $gw -Confirm:$false -ErrorAction SilentlyContinue
             $fail = 0
-            Start-Sleep -Seconds 3
+            Start-Sleep -Seconds 2
         }
     }
     Start-Sleep -Seconds 2
 }
 '@ | Out-File -FilePath "C:\AD_Failover_Watchdog.ps1" -Encoding ascii
 
-$action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\AD_Failover_Watchdog.ps1"
-$trigger = New-ScheduledTaskTrigger -AtStartup
-Register-ScheduledTask -TaskName "SmartHospital_AD_Failover" -Action $action -Trigger $trigger -User "SYSTEM" -RunLevel Highest -Force
+Stop-ScheduledTask -TaskName "SmartHospital_AD_Failover" -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
 Start-ScheduledTask -TaskName "SmartHospital_AD_Failover"
 Get-ScheduledTask -TaskName "SmartHospital_AD_Failover" | Select-Object TaskName,State
