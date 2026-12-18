@@ -1,3 +1,0 @@
-Get-ScheduledTask -TaskName "SmartHospital_AD_Failover" | Select-Object TaskName,State
-Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like "10.*" } | Format-Table InterfaceAlias,IPAddress,PrefixLength -AutoSize
-Test-NetConnection github.com -Port 443 | Select-Object ComputerName,TcpTestSucceeded
